@@ -1,0 +1,1678 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Katana Blade 3D - Hyper-Realistic Fruit Slicer</title>
+    <!-- Tailwind CSS for sleek glassmorphic UI -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js for AAA 3D Rendering -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #090605;
+            font-family: 'Inter', sans-serif;
+        }
+        .font-dojo {
+            font-family: 'Cinzel', serif;
+        }
+        #game-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            display: block;
+            z-index: 1;
+        }
+        #trail-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+            z-index: 2;
+        }
+        .glass-panel {
+            background: rgba(18, 14, 12, 0.72);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+        }
+        .btn-gold {
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 50%, #b45309 100%);
+            box-shadow: 0 8px 25px rgba(245, 158, 11, 0.45), inset 0 1px 1px rgba(255,255,255,0.4);
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        .btn-gold:active {
+            transform: scale(0.95);
+        }
+        .btn-crimson {
+            background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%);
+            box-shadow: 0 8px 25px rgba(239, 68, 68, 0.45), inset 0 1px 1px rgba(255,255,255,0.3);
+            transition: transform 0.15s ease;
+        }
+        .btn-crimson:active {
+            transform: scale(0.95);
+        }
+        .btn-emerald {
+            background: linear-gradient(135deg, #10b981 0%, #047857 100%);
+            box-shadow: 0 8px 25px rgba(16, 185, 129, 0.45), inset 0 1px 1px rgba(255,255,255,0.3);
+            transition: transform 0.15s ease;
+        }
+        .btn-emerald:active {
+            transform: scale(0.95);
+        }
+        /* Custom scrollbar for armory */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(0,0,0,0.3);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(245, 158, 11, 0.6);
+            border-radius: 999px;
+        }
+        @keyframes pulseGlow {
+            0%, 100% { transform: scale(1); filter: drop-shadow(0 0 12px rgba(245,158,11,0.6)); }
+            50% { transform: scale(1.03); filter: drop-shadow(0 0 24px rgba(245,158,11,0.95)); }
+        }
+        .title-glow {
+            animation: pulseGlow 3s infinite ease-in-out;
+        }
+        @keyframes floatCombo {
+            0% { opacity: 1; transform: translate(-50%, -50%) scale(0.7); }
+            20% { transform: translate(-50%, -65%) scale(1.15); }
+            100% { opacity: 0; transform: translate(-50%, -130%) scale(1); }
+        }
+        .combo-popup {
+            position: fixed;
+            pointer-events: none;
+            z-index: 15;
+            animation: floatCombo 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            text-shadow: 0 4px 15px rgba(0,0,0,0.9);
+        }
+        /* Orientation warning overlay if locked aspect mismatches */
+        #orientation-banner {
+            display: none;
+        }
+    </style>
+</head>
+<body class="text-white">
+
+    <!-- 3D WebGL Canvas & 2D Blade Trail Overlay -->
+    <canvas id="game-canvas"></canvas>
+    <canvas id="trail-canvas"></canvas>
+
+    <!-- Screen Flash for Bomb / Critical Hit -->
+    <div id="screen-flash" class="fixed inset-0 bg-white pointer-events-none opacity-0 transition-opacity duration-300 z-20"></div>
+
+    <!-- Top HUD (Visible during Gameplay) -->
+    <div id="hud" class="fixed top-0 left-0 w-full p-3 sm:p-5 flex justify-between items-start z-10 pointer-events-none hidden">
+        <!-- Score & Best -->
+        <div class="glass-panel rounded-2xl px-4 py-2.5 flex items-center gap-4">
+            <div>
+                <div class="text-[10px] uppercase tracking-widest text-amber-400 font-bold">Score</div>
+                <div id="hud-score" class="text-2xl sm:text-4xl font-black text-white leading-none">0</div>
+            </div>
+            <div class="h-8 w-[1px] bg-white/15"></div>
+            <div>
+                <div class="text-[10px] uppercase tracking-widest text-stone-400 font-bold">Best</div>
+                <div id="hud-best" class="text-lg sm:text-xl font-bold text-amber-200 leading-none">0</div>
+            </div>
+        </div>
+
+        <!-- Lives & Controls -->
+        <div class="flex items-center gap-2 sm:gap-3 pointer-events-auto">
+            <!-- Lives (3 Crosses) -->
+            <div class="glass-panel rounded-2xl px-3.5 py-2 flex items-center gap-1.5" id="hud-lives">
+                <span class="life-icon text-xl sm:text-2xl text-emerald-400 font-black transition-all">🍉</span>
+                <span class="life-icon text-xl sm:text-2xl text-emerald-400 font-black transition-all">🍉</span>
+                <span class="life-icon text-xl sm:text-2xl text-emerald-400 font-black transition-all">🍉</span>
+            </div>
+
+            <!-- Orientation Mode Toggle (Landscape / Portrait Lock) -->
+            <button id="btn-orient" onclick="togglePreferredOrientation()" title="Toggle Landscape/Portrait Lock" class="glass-panel rounded-2xl p-2.5 sm:p-3 text-amber-300 hover:bg-white/10 active:scale-95 transition">
+                <span id="orient-icon" class="text-sm sm:text-base font-bold">📱 Auto</span>
+            </button>
+
+            <!-- Audio Mute Toggle -->
+            <button id="btn-mute" onclick="toggleMute()" class="glass-panel rounded-2xl p-2.5 sm:p-3 text-white hover:bg-white/10 active:scale-95 transition">
+                <span id="mute-icon" class="text-lg sm:text-xl">🔊</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- MAIN MENU OVERLAY -->
+    <div id="main-menu" class="fixed inset-0 z-30 flex flex-col items-center justify-between p-5 sm:p-8 bg-gradient-to-b from-black/50 via-transparent to-black/75">
+        <!-- Top Bar in Menu -->
+        <div class="w-full flex justify-between items-center max-w-5xl">
+            <div class="glass-panel rounded-full px-4 py-1.5 flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span class="text-xs font-semibold tracking-wider text-stone-200 uppercase">AAA 3D Engine Ready</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <button onclick="togglePreferredOrientation()" class="glass-panel rounded-full px-3.5 py-2 text-xs font-bold text-amber-300 flex items-center gap-1.5 hover:bg-white/10">
+                    <span>🔄 Mode:</span>
+                    <span id="menu-orient-label">Landscape</span>
+                </button>
+                <button onclick="toggleMute()" class="glass-panel rounded-full p-2.5 text-base hover:bg-white/10">
+                    <span id="menu-mute-icon">🔊</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Center Title & Play Action -->
+        <div class="flex flex-col items-center text-center my-auto">
+            <div class="text-amber-400 text-xs sm:text-sm font-extrabold tracking-[0.35em] uppercase mb-2">Master of the Blade</div>
+            <h1 class="font-dojo text-4xl sm:text-6xl md:text-7xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-b from-white via-amber-100 to-amber-500 title-glow mb-3">
+                KATANA 3D
+            </h1>
+            <p class="text-stone-300 text-xs sm:text-base max-w-md mb-8 px-4">
+                Slice hyper-realistic 3D fruits, unleash elemental blades, and master the Zen Dojo.
+            </p>
+
+            <!-- PLAY BUTTON (Triggers Fullscreen & Smart Orientation) -->
+            <button id="btn-play" onclick="startNewGame()" class="btn-gold rounded-full px-12 py-4 sm:px-16 sm:py-5 text-xl sm:text-2xl font-black tracking-wider text-stone-950 uppercase flex items-center gap-3 cursor-pointer">
+                <span>⚔️ PLAY NOW</span>
+            </button>
+            <div class="text-[11px] text-stone-400 mt-2.5">Enters Fullscreen & Optimal Orientation automatically</div>
+        </div>
+
+        <!-- Bottom Armory & Dojo Selectors -->
+        <div class="w-full max-w-3xl grid grid-cols-2 gap-3 sm:gap-5">
+            <button onclick="openShopModal('knives')" class="glass-panel rounded-2xl p-3.5 sm:p-4 flex items-center justify-between hover:bg-white/10 transition text-left group">
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-2xl group-hover:scale-110 transition">
+                        🗡️
+                    </div>
+                    <div>
+                        <div class="text-[10px] uppercase tracking-wider text-amber-400 font-bold">Armory</div>
+                        <div class="text-sm sm:text-base font-extrabold text-white">Blades & Knives</div>
+                        <div id="equipped-knife-name" class="text-xs text-stone-400 truncate max-w-[110px] sm:max-w-[160px]">Classic Steel Katana</div>
+                    </div>
+                </div>
+                <span class="text-amber-400 font-bold text-lg">›</span>
+            </button>
+
+            <button onclick="openShopModal('boards')" class="glass-panel rounded-2xl p-3.5 sm:p-4 flex items-center justify-between hover:bg-white/10 transition text-left group">
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-2xl group-hover:scale-110 transition">
+                        🏯
+                    </div>
+                    <div>
+                        <div class="text-[10px] uppercase tracking-wider text-emerald-400 font-bold">Dojo Themes</div>
+                        <div class="text-sm sm:text-base font-extrabold text-white">Slicing Boards</div>
+                        <div id="equipped-board-name" class="text-xs text-stone-400 truncate max-w-[110px] sm:max-w-[160px]">Cedar Wood Dojo</div>
+                    </div>
+                </div>
+                <span class="text-emerald-400 font-bold text-lg">›</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ARMORY / BOARD SHOP MODAL -->
+    <div id="shop-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+        <div class="glass-panel rounded-3xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+            <!-- Header -->
+            <div class="p-5 border-b border-white/10 flex justify-between items-center">
+                <div class="flex gap-2">
+                    <button id="tab-knives" onclick="switchShopTab('knives')" class="px-4 py-2 rounded-xl text-sm font-bold bg-amber-500 text-stone-950 transition">🗡️ Knives</button>
+                    <button id="tab-boards" onclick="switchShopTab('boards')" class="px-4 py-2 rounded-xl text-sm font-bold bg-white/10 text-stone-300 hover:bg-white/20 transition">🏯 Boards</button>
+                </div>
+                <button onclick="closeShopModal()" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-lg font-bold">✕</button>
+            </div>
+            <!-- Items Grid -->
+            <div id="shop-items-grid" class="p-5 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <!-- Populated dynamically via JS -->
+            </div>
+        </div>
+    </div>
+
+    <!-- GAME OVER & PROGRESSIVE REVIVE MODAL -->
+    <div id="gameover-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+        <div class="glass-panel rounded-3xl w-full max-w-md p-6 sm:p-8 text-center border border-red-500/30">
+            <div id="gameover-reason" class="text-xs font-extrabold uppercase tracking-widest text-red-400 mb-1">Bomb Detonated!</div>
+            <h2 class="font-dojo text-3xl sm:text-4xl font-black text-white mb-4">GAME OVER</h2>
+
+            <!-- Score Summary -->
+            <div class="grid grid-cols-2 gap-3 bg-black/40 rounded-2xl p-4 mb-6 border border-white/10">
+                <div>
+                    <div class="text-xs text-stone-400 uppercase">Current Score</div>
+                    <div id="go-score" class="text-2xl sm:text-3xl font-black text-amber-400">0</div>
+                </div>
+                <div>
+                    <div class="text-xs text-stone-400 uppercase">Best Score</div>
+                    <div id="go-best" class="text-2xl sm:text-3xl font-black text-white">0</div>
+                </div>
+            </div>
+
+            <!-- Progressive Revive Section (1st Death = 1 Ad, 2nd+ Death = 2 Ads) -->
+            <div class="bg-gradient-to-b from-amber-500/15 to-amber-900/10 border border-amber-400/30 rounded-2xl p-4 mb-5">
+                <div class="text-sm font-bold text-amber-200 mb-1">Continue From Exact Spot!</div>
+                <p id="revive-desc" class="text-xs text-stone-300 mb-3">
+                    Watch 1 Rewarded Ad to revive right where you fell with full lives!
+                </p>
+                <button id="btn-revive-ad" onclick="handleReviveAdClick()" class="btn-emerald w-full py-3.5 px-5 rounded-xl font-extrabold text-white text-sm sm:text-base flex items-center justify-center gap-2 cursor-pointer">
+                    <span>🎬</span>
+                    <span id="revive-btn-text">Revive (Watch 1 Ad)</span>
+                </button>
+            </div>
+
+            <!-- Restart / Home Buttons -->
+            <div class="grid grid-cols-2 gap-3">
+                <button onclick="returnToMenu()" class="py-3 rounded-xl bg-white/10 hover:bg-white/20 text-sm font-bold text-stone-200 transition">
+                    🏠 Main Menu
+                </button>
+                <button onclick="startNewGame()" class="btn-crimson py-3 rounded-xl text-sm font-extrabold text-white">
+                    🔄 New Run
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- SIMULATED REWARDED VIDEO AD PLAYER OVERLAY -->
+    <div id="ad-modal" class="fixed inset-0 z-50 hidden flex-col items-center justify-center bg-black/95 p-5">
+        <div class="w-full max-w-lg glass-panel rounded-3xl overflow-hidden border border-amber-400/40 shadow-2xl">
+            <!-- Ad Top Header -->
+            <div class="bg-stone-900 px-4 py-3 flex justify-between items-center border-b border-white/10">
+                <span class="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span> Rewarded Sponsor Ad
+                </span>
+                <span id="ad-timer-badge" class="bg-white/10 px-3 py-1 rounded-full text-xs font-extrabold text-white">
+                    Reward in 4s
+                </span>
+            </div>
+            <!-- Ad Visual Content -->
+            <div class="p-8 text-center bg-gradient-to-br from-indigo-950 via-stone-900 to-amber-950 relative overflow-hidden">
+                <div class="text-5xl mb-3 animate-bounce">⚔️🔥🍉</div>
+                <h3 class="font-dojo text-2xl font-black text-white mb-2">LEGENDARY BLADES AWAIT!</h3>
+                <p class="text-xs sm:text-sm text-stone-300 max-w-xs mx-auto mb-5">
+                    Master the ancient art of the Katana. Supporting the Dojo unlocks instant rewards!
+                </p>
+                <!-- Progress Bar -->
+                <div class="w-full h-2.5 bg-black/50 rounded-full overflow-hidden border border-white/10">
+                    <div id="ad-progress-bar" class="h-full bg-gradient-to-r from-amber-400 to-emerald-400 w-0 transition-all duration-200"></div>
+                </div>
+            </div>
+            <!-- Ad Footer Action -->
+            <div class="p-4 bg-stone-950 flex justify-center">
+                <button id="btn-claim-reward" disabled onclick="completeRewardedAd()" class="w-full py-3 rounded-xl font-extrabold text-sm bg-stone-800 text-stone-500 cursor-not-allowed transition">
+                    Please wait for reward...
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Toast Notification -->
+    <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 glass-panel px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold text-amber-300 opacity-0 pointer-events-none transition-opacity duration-300">
+        Notification
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * 1. GAME CONFIGURATION & CATALOG (KNIVES & BOARDS)
+         * ============================================================================
+         */
+        const KNIVES = [
+            {
+                id: 'classic_steel',
+                name: 'Classic Steel Katana',
+                desc: 'Balanced forged steel blade with crisp silver trail.',
+                color: '#ffffff',
+                glow: '#38bdf8',
+                icon: '🗡️',
+                unlocked: true // 1 Default Knife
+            },
+            {
+                id: 'flaming_dragon',
+                name: 'Flaming Dragon Blade',
+                desc: 'Blazing magma edge that scorches fruit mid-air.',
+                color: '#fbbf24',
+                glow: '#ef4444',
+                icon: '🔥',
+                unlocked: false
+            },
+            {
+                id: 'cyber_neon',
+                name: 'Cyber Neon Katana',
+                desc: 'High-frequency plasma beam with electric violet arc.',
+                color: '#f0abfc',
+                glow: '#c026d3',
+                icon: '⚡',
+                unlocked: false
+            },
+            {
+                id: 'crystal_ice',
+                name: 'Crystal Ice Dagger',
+                desc: 'Sub-zero glacial shard with shimmering frost trail.',
+                color: '#e0f2fe',
+                glow: '#06b6d4',
+                icon: '❄️',
+                unlocked: false
+            },
+            {
+                id: 'golden_emperor',
+                name: 'Golden Emperor Sword',
+                desc: '24K celestial gold katana crafted for grandmasters.',
+                color: '#fef08a',
+                glow: '#eab308',
+                icon: '👑',
+                unlocked: false
+            }
+        ];
+
+        const BOARDS = [
+            {
+                id: 'cedar_dojo',
+                name: 'Cedar Wood Dojo',
+                desc: 'Traditional warm Japanese cedar wood wall with lantern glow.',
+                woodBase: '#4a2c18',
+                woodGrain: '#2d180b',
+                ambientColor: 0xffedd5,
+                spotColor: 0xffaa44,
+                fogColor: 0x1a0f0a,
+                icon: '🪵',
+                unlocked: true // 1 Default Board
+            },
+            {
+                id: 'cherry_night',
+                name: 'Cherry Blossom Night',
+                desc: 'Moonlit indigo sanctuary under glowing sakura petals.',
+                woodBase: '#271e38',
+                woodGrain: '#161024',
+                ambientColor: 0xe0e7ff,
+                spotColor: 0xf472b6,
+                fogColor: 0x0f0a1c,
+                icon: '🌸',
+                unlocked: false
+            },
+            {
+                id: 'volcanic_obsidian',
+                name: 'Volcanic Obsidian',
+                desc: 'Dark forged basalt stone illuminated by molten lava.',
+                woodBase: '#261414',
+                woodGrain: '#120808',
+                ambientColor: 0xfee2e2,
+                spotColor: 0xf97316,
+                fogColor: 0x140606,
+                icon: '🌋',
+                unlocked: false
+            },
+            {
+                id: 'frozen_temple',
+                name: 'Frozen Temple',
+                desc: 'Ancient frosted slate steeped in aurora winter light.',
+                woodBase: '#16303d',
+                woodGrain: '#0b1921',
+                ambientColor: 0xe0f2fe,
+                spotColor: 0x38bdf8,
+                fogColor: 0x07131a,
+                icon: '🏔️',
+                unlocked: false
+            },
+            {
+                id: 'royal_bamboo',
+                name: 'Royal Jade Bamboo',
+                desc: 'Emerald forest shrine bathed in golden morning sunbeams.',
+                woodBase: '#1b3824',
+                woodGrain: '#0e2114',
+                ambientColor: 0xdcfce7,
+                spotColor: 0x4ade80,
+                fogColor: 0x07170c,
+                icon: '🎍',
+                unlocked: false
+            }
+        ];
+
+        const FRUIT_TYPES = [
+            { id: 'watermelon', name: 'Watermelon', radius: 1.15, outer: '#1b5e20', stripe: '#0a290d', inner: '#ef4444', seed: '#111827', juice: '#ef4444', shape: 'sphere' },
+            { id: 'pineapple', name: 'Pineapple', radius: 1.05, outer: '#d97706', stripe: '#78350f', inner: '#fde047', seed: '#ca8a04', juice: '#facc15', shape: 'oval' },
+            { id: 'apple', name: 'Red Apple', radius: 0.85, outer: '#dc2626', stripe: '#991b1b', inner: '#fef9c3', seed: '#451a03', juice: '#fef08a', shape: 'sphere' },
+            { id: 'orange', name: 'Valencia Orange', radius: 0.88, outer: '#f97316', stripe: '#ea580c', inner: '#fb923c', seed: '#fff7ed', juice: '#f97316', shape: 'sphere' },
+            { id: 'banana', name: 'Cavendish Banana', radius: 0.95, outer: '#facc15', stripe: '#ca8a04', inner: '#fefce8', seed: '#d97706', juice: '#fef08a', shape: 'banana' },
+            { id: 'dragonfruit', name: 'Dragon Fruit', radius: 0.98, outer: '#db2777', stripe: '#16a34a', inner: '#f8fafc', seed: '#0f172a', juice: '#ec4899', shape: 'oval' },
+            { id: 'coconut', name: 'Tropical Coconut', radius: 0.92, outer: '#5c3a21', stripe: '#3b2313', inner: '#ffffff', seed: '#cbd5e1', juice: '#f8fafc', shape: 'sphere' }
+        ];
+
+        /**
+         * ============================================================================
+         * 2. PERSISTENT STATE & PROGRESSIVE REVIVE LOGIC
+         * ============================================================================
+         */
+        let gameState = {
+            status: 'MENU', // MENU, PLAYING, PAUSED_AD, GAMEOVER
+            score: 0,
+            bestScore: parseInt(localStorage.getItem('katana3d_best') || '0'),
+            lives: 3,
+            deathCountInRun: 0,      // Tracks 1st death (1 ad) vs 2nd+ death (2 ads)
+            reviveAdsWatched: 0,     // Progress toward current revive requirement
+            reviveAdsRequired: 1,
+            equippedKnife: localStorage.getItem('katana3d_knife') || 'classic_steel',
+            equippedBoard: localStorage.getItem('katana3d_board') || 'cedar_dojo',
+            preferredOrientation: 'landscape', // 'landscape' or 'portrait'
+            muted: false,
+            hitStopTimer: 0,
+            shakeIntensity: 0,
+            slowMoFactor: 1.0,
+            spawnTimer: 0,
+            difficulty: 1.0
+        };
+
+        // Load saved unlocks
+        function loadSavedUnlocks() {
+            try {
+                const savedKnives = JSON.parse(localStorage.getItem('katana3d_unlocked_knives') || '["classic_steel"]');
+                KNIVES.forEach(k => { if (savedKnives.includes(k.id)) k.unlocked = true; });
+                const savedBoards = JSON.parse(localStorage.getItem('katana3d_unlocked_boards') || '["cedar_dojo"]');
+                BOARDS.forEach(b => { if (savedBoards.includes(b.id)) b.unlocked = true; });
+            } catch (e) { console.warn('Storage load fallback', e); }
+        }
+        function saveUnlocks() {
+            localStorage.setItem('katana3d_unlocked_knives', JSON.stringify(KNIVES.filter(k => k.unlocked).map(k => k.id)));
+            localStorage.setItem('katana3d_unlocked_boards', JSON.stringify(BOARDS.filter(b => b.unlocked).map(b => b.id)));
+            localStorage.setItem('katana3d_knife', gameState.equippedKnife);
+            localStorage.setItem('katana3d_board', gameState.equippedBoard);
+        }
+        loadSavedUnlocks();
+
+        /**
+         * ============================================================================
+         * 3. PROCEDURAL WEB AUDIO ENGINE (ZERO EXTERNAL ASSETS REQUIRED)
+         * ============================================================================
+         */
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.lastWhoosh = 0;
+            }
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioCtx();
+                }
+                if (this.ctx.state === 'suspended') this.ctx.resume();
+            }
+            playWhoosh() {
+                if (gameState.muted) return;
+                this.init();
+                const now = this.ctx.currentTime;
+                if (now - this.lastWhoosh < 0.14) return;
+                this.lastWhoosh = now;
+
+                // Filtered white noise + pitch sweep for Katana air slice
+                const bufferSize = this.ctx.sampleRate * 0.18;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * Math.sin((i / bufferSize) * Math.PI);
+
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.setValueAtTime(600, now);
+                filter.frequency.exponentialRampToValueAtTime(2400, now + 0.08);
+                filter.frequency.exponentialRampToValueAtTime(400, now + 0.18);
+                filter.Q.value = 2.5;
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.28, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.18);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                noise.start(now);
+            }
+            playSlice(combo = 1) {
+                if (gameState.muted) return;
+                this.init();
+                const now = this.ctx.currentTime;
+
+                // Crisp metallic ring + juicy squish
+                const osc = this.ctx.createOscillator();
+                osc.type = 'triangle';
+                const baseFreq = 520 + Math.min(combo * 90, 600);
+                osc.frequency.setValueAtTime(baseFreq, now);
+                osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.6, now + 0.09);
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.32, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.17);
+            }
+            playExplosion() {
+                if (gameState.muted) return;
+                this.init();
+                const now = this.ctx.currentTime;
+
+                // Deep sub-bass boom + noise burst
+                const osc = this.ctx.createOscillator();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(140, now);
+                osc.frequency.exponentialRampToValueAtTime(28, now + 0.75);
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.65, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.8);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.82);
+            }
+            playUnlock() {
+                if (gameState.muted) return;
+                this.init();
+                const now = this.ctx.currentTime;
+                [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+                    const gain = this.ctx.createGain();
+                    gain.gain.setValueAtTime(0.22, now + idx * 0.08);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.35);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now + idx * 0.08);
+                    osc.stop(now + idx * 0.08 + 0.36);
+                });
+            }
+        }
+        const sfx = new SoundEngine();
+
+        /**
+         * ============================================================================
+         * 4. THREE.JS HYPER-REALISTIC 3D ENGINE & PROCEDURAL PBR TEXTURES
+         * ============================================================================
+         */
+        let scene, camera, renderer, dojoBoardMesh, ambientLight, keyLight, rimLight;
+        let activeFruits = [];
+        let slicedHalves = [];
+        let juiceParticles = [];
+        let boardSplatters = [];
+        let dustParticles;
+
+        const textureCache = {};
+
+        // Generate realistic PBR procedural canvas textures (wood grain, fruit skin, juicy pulp)
+        function createWoodTexture(baseHex, grainHex) {
+            const key = `wood_${baseHex}_${grainHex}`;
+            if (textureCache[key]) return textureCache[key];
+
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = baseHex;
+            ctx.fillRect(0, 0, 512, 512);
+
+            // Wood planks & organic grain lines
+            ctx.strokeStyle = grainHex;
+            for (let p = 0; p < 8; p++) {
+                const y = p * 64;
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(512, y);
+                ctx.stroke();
+
+                for (let g = 0; g < 18; g++) {
+                    ctx.lineWidth = 1 + Math.random() * 1.5;
+                    ctx.globalAlpha = 0.25 + Math.random() * 0.35;
+                    ctx.beginPath();
+                    let gy = y + Math.random() * 64;
+                    ctx.moveTo(0, gy);
+                    ctx.bezierCurveTo(170, gy + (Math.random() - 0.5) * 14, 340, gy + (Math.random() - 0.5) * 14, 512, gy);
+                    ctx.stroke();
+                }
+            }
+            ctx.globalAlpha = 1;
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(3, 2);
+            textureCache[key] = tex;
+            return tex;
+        }
+
+        function createFruitSkinTexture(fruit) {
+            const key = `skin_${fruit.id}`;
+            if (textureCache[key]) return textureCache[key];
+
+            const canvas = document.createElement('canvas');
+            canvas.width = 256;
+            canvas.height = 256;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = fruit.outer;
+            ctx.fillRect(0, 0, 256, 256);
+
+            // Stripes / Pores / Pineapple scales
+            ctx.fillStyle = fruit.stripe;
+            if (fruit.id === 'watermelon' || fruit.id === 'banana') {
+                for (let i = 0; i < 12; i++) {
+                    ctx.globalAlpha = 0.55;
+                    ctx.fillRect(i * 22, 0, 9, 256);
+                }
+            } else if (fruit.id === 'pineapple' || fruit.id === 'dragonfruit') {
+                ctx.globalAlpha = 0.45;
+                for (let y = 0; y < 256; y += 24) {
+                    for (let x = 0; x < 256; x += 24) {
+                        ctx.beginPath();
+                        ctx.arc(x + (y % 48 === 0 ? 12 : 0), y, 7, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+            } else {
+                // Realistic citrus/apple skin pores
+                ctx.globalAlpha = 0.22;
+                for (let i = 0; i < 400; i++) {
+                    ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+                }
+            }
+            ctx.globalAlpha = 1;
+            const tex = new THREE.CanvasTexture(canvas);
+            textureCache[key] = tex;
+            return tex;
+        }
+
+        function createFruitInnerTexture(fruit) {
+            const key = `inner_${fruit.id}`;
+            if (textureCache[key]) return textureCache[key];
+
+            const canvas = document.createElement('canvas');
+            canvas.width = 256;
+            canvas.height = 256;
+            const ctx = canvas.getContext('2d');
+
+            // Outer rind ring
+            ctx.fillStyle = fruit.outer;
+            ctx.fillRect(0, 0, 256, 256);
+
+            // White pith ring
+            ctx.fillStyle = '#fefce8';
+            ctx.beginPath();
+            ctx.arc(128, 128, 118, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Juicy flesh center
+            ctx.fillStyle = fruit.inner;
+            ctx.beginPath();
+            ctx.arc(128, 128, 108, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Radial pulp segments & seeds
+            ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+            ctx.lineWidth = 2;
+            for (let a = 0; a < Math.PI * 2; a += Math.PI / 6) {
+                ctx.beginPath();
+                ctx.moveTo(128, 128);
+                ctx.lineTo(128 + Math.cos(a) * 105, 128 + Math.sin(a) * 105);
+                ctx.stroke();
+
+                // Seed
+                ctx.fillStyle = fruit.seed;
+                ctx.beginPath();
+                ctx.ellipse(128 + Math.cos(a + 0.25) * 58, 128 + Math.sin(a + 0.25) * 58, 4, 7, a, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            const tex = new THREE.CanvasTexture(canvas);
+            textureCache[key] = tex;
+            return tex;
+        }
+
+        function initThreeJS() {
+            const canvas = document.getElementById('game-canvas');
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x1a0f0a, 0.022);
+
+            camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 100);
+            camera.position.set(0, 0.5, 16);
+            camera.lookAt(0, 0.5, 0);
+
+            renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.15;
+
+            // Cinematic 3-Point Dojo Lighting
+            ambientLight = new THREE.AmbientLight(0xffedd5, 0.65);
+            scene.add(ambientLight);
+
+            keyLight = new THREE.DirectionalLight(0xffaa44, 1.5);
+            keyLight.position.set(6, 12, 14);
+            keyLight.castShadow = true;
+            keyLight.shadow.mapSize.width = 1024;
+            keyLight.shadow.mapSize.height = 1024;
+            scene.add(keyLight);
+
+            rimLight = new THREE.PointLight(0x38bdf8, 1.1, 35);
+            rimLight.position.set(-9, 6, 8);
+            scene.add(rimLight);
+
+            // Background Dojo Wooden Slicing Board
+            const boardGeo = new THREE.PlaneGeometry(42, 26);
+            const boardMat = new THREE.MeshStandardMaterial({
+                roughness: 0.68,
+                metalness: 0.08
+            });
+            dojoBoardMesh = new THREE.Mesh(boardGeo, boardMat);
+            dojoBoardMesh.position.set(0, 0.5, -4.5);
+            dojoBoardMesh.receiveShadow = true;
+            scene.add(dojoBoardMesh);
+
+            // Atmospheric Floating Golden Dust Particles
+            const dustGeo = new THREE.BufferGeometry();
+            const dustCount = 140;
+            const dustPos = new Float32Array(dustCount * 3);
+            for (let i = 0; i < dustCount * 3; i += 3) {
+                dustPos[i] = (Math.random() - 0.5) * 26;
+                dustPos[i + 1] = (Math.random() - 0.5) * 16;
+                dustPos[i + 2] = (Math.random() - 0.5) * 10;
+            }
+            dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+            const dustMat = new THREE.PointsMaterial({ color: 0xfde68a, size: 0.09, transparent: true, opacity: 0.55 });
+            dustParticles = new THREE.Points(dustGeo, dustMat);
+            scene.add(dustParticles);
+
+            applyEquippedBoard();
+        }
+
+        function applyEquippedBoard() {
+            const board = BOARDS.find(b => b.id === gameState.equippedBoard) || BOARDS[0];
+            if (dojoBoardMesh) {
+                dojoBoardMesh.material.map = createWoodTexture(board.woodBase, board.woodGrain);
+                dojoBoardMesh.material.needsUpdate = true;
+            }
+            if (ambientLight) ambientLight.color.setHex(board.ambientColor);
+            if (keyLight) keyLight.color.setHex(board.spotColor);
+            if (scene && scene.fog) scene.fog.color.setHex(board.fogColor);
+            document.getElementById('equipped-board-name').textContent = board.name;
+        }
+
+        /**
+         * ============================================================================
+         * 5. 3D FRUIT & BOMB FACTORY + DYNAMIC SLICING PHYSICS
+         * ============================================================================
+         */
+        function createFruitGeometry(type) {
+            if (type.shape === 'oval') {
+                const geo = new THREE.SphereGeometry(type.radius, 28, 22);
+                geo.scale(0.88, 1.25, 0.88);
+                return geo;
+            } else if (type.shape === 'banana') {
+                const geo = new THREE.CylinderGeometry(0.36, 0.32, 2.1, 20, 8);
+                // Curve vertices slightly to resemble a banana
+                const pos = geo.attributes.position;
+                for (let i = 0; i < pos.count; i++) {
+                    const y = pos.getY(i);
+                    pos.setX(i, pos.getX(i) + Math.pow(y, 2) * 0.22);
+                }
+                geo.computeVertexNormals();
+                return geo;
+            }
+            return new THREE.SphereGeometry(type.radius, 28, 22);
+        }
+
+        function spawnEntity() {
+            // 20% chance to spawn a realistic metallic bomb once score > 2
+            const isBomb = gameState.score >= 2 && Math.random() < 0.22;
+
+            // Calculate safe horizontal spawn bounds based on camera aspect ratio
+            const vFOV = THREE.MathUtils.degToRad(camera.fov);
+            const height = 2 * Math.tan(vFOV / 2) * camera.position.z;
+            const width = height * camera.aspect;
+            const maxX = Math.min(width * 0.38, 7.5);
+
+            const startX = (Math.random() - 0.5) * 2 * maxX;
+            const startY = -height * 0.58;
+            const targetX = (Math.random() - 0.5) * maxX * 0.85;
+            const flightTime = 1.45 + Math.random() * 0.25;
+            const gravity = -15.5;
+
+            const vx = (targetX - startX) / flightTime;
+            const vy = (height * 0.42 - startY - 0.5 * gravity * flightTime * flightTime) / flightTime;
+
+            let mesh, entityData;
+
+            if (isBomb) {
+                const group = new THREE.Group();
+                const bodyGeo = new THREE.SphereGeometry(0.95, 24, 20);
+                const bodyMat = new THREE.MeshStandardMaterial({
+                    color: 0x18181b,
+                    roughness: 0.25,
+                    metalness: 0.88
+                });
+                const body = new THREE.Mesh(bodyGeo, bodyMat);
+                body.castShadow = true;
+                group.add(body);
+
+                // Metallic cap & glowing fuse
+                const cap = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.28, 0.32, 0.25, 16),
+                    new THREE.MeshStandardMaterial({ color: 0x52525b, metalness: 0.9, roughness: 0.3 })
+                );
+                cap.position.y = 0.95;
+                group.add(cap);
+
+                const spark = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.18, 10, 10),
+                    new THREE.MeshBasicMaterial({ color: 0xf97316 })
+                );
+                spark.position.y = 1.22;
+                group.add(spark);
+
+                mesh = group;
+                entityData = { isBomb: true, radius: 1.05, spark };
+            } else {
+                const fType = FRUIT_TYPES[Math.floor(Math.random() * FRUIT_TYPES.length)];
+                const geo = createFruitGeometry(fType);
+                const mat = new THREE.MeshPhysicalMaterial({
+                    map: createFruitSkinTexture(fType),
+                    roughness: 0.28,
+                    metalness: 0.04,
+                    clearcoat: 0.45, // Glossy water-droplet sheen
+                    clearcoatRoughness: 0.18
+                });
+                mesh = new THREE.Mesh(geo, mat);
+                mesh.castShadow = true;
+                entityData = { isBomb: false, type: fType, radius: fType.radius * 1.15 };
+            }
+
+            mesh.position.set(startX, startY, (Math.random() - 0.5) * 1.5);
+            scene.add(mesh);
+
+            activeFruits.push({
+                mesh,
+                ...entityData,
+                vx,
+                vy,
+                vz: 0,
+                rx: (Math.random() - 0.5) * 5,
+                ry: (Math.random() - 0.5) * 5,
+                rz: (Math.random() - 0.5) * 5,
+                hasEnteredScreen: false
+            });
+        }
+
+        function sliceFruitObject(fruitObj, swipeAngle) {
+            const pos = fruitObj.mesh.position.clone();
+            const fType = fruitObj.type;
+
+            // Remove whole fruit
+            scene.remove(fruitObj.mesh);
+
+            // Create two exact 3D halves with juicy inner cap
+            const innerTex = createFruitInnerTexture(fType);
+            const outerTex = createFruitSkinTexture(fType);
+
+            const outerMat = new THREE.MeshPhysicalMaterial({
+                map: outerTex,
+                roughness: 0.28,
+                clearcoat: 0.45
+            });
+            const innerMat = new THREE.MeshStandardMaterial({
+                map: innerTex,
+                roughness: 0.18
+            });
+
+            [-1, 1].forEach(side => {
+                const halfGroup = new THREE.Group();
+
+                // Hemisphere dome
+                const domeGeo = new THREE.SphereGeometry(fType.radius, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2);
+                const dome = new THREE.Mesh(domeGeo, outerMat);
+                halfGroup.add(dome);
+
+                // Flat cut cross-section showing seeds & pulp
+                const capGeo = new THREE.CircleGeometry(fType.radius, 24);
+                capGeo.rotateX(Math.PI / 2);
+                const cap = new THREE.Mesh(capGeo, innerMat);
+                halfGroup.add(cap);
+
+                halfGroup.position.copy(pos);
+                halfGroup.rotation.z = swipeAngle + (side === 1 ? 0 : Math.PI);
+                scene.add(halfGroup);
+
+                const perpAngle = swipeAngle + (Math.PI / 2) * side;
+                slicedHalves.push({
+                    mesh: halfGroup,
+                    vx: fruitObj.vx * 0.5 + Math.cos(perpAngle) * 3.8,
+                    vy: Math.max(fruitObj.vy * 0.6, 2.2) + Math.sin(perpAngle) * 2.5,
+                    vz: (Math.random() - 0.5) * 2.5,
+                    rx: (Math.random() - 0.5) * 9,
+                    ry: (Math.random() - 0.5) * 9,
+                    life: 2.0
+                });
+            });
+
+            // 3D Liquid Juice Splash Particles
+            const juiceColor = new THREE.Color(fType.juice);
+            for (let i = 0; i < 22; i++) {
+                const drop = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.08 + Math.random() * 0.1, 8, 8),
+                    new THREE.MeshBasicMaterial({ color: juiceColor })
+                );
+                drop.position.copy(pos);
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 2.5 + Math.random() * 7.5;
+                scene.add(drop);
+                juiceParticles.push({
+                    mesh: drop,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed + 2.0,
+                    vz: (Math.random() - 0.5) * 5,
+                    life: 0.75 + Math.random() * 0.4
+                });
+            }
+
+            // Dynamic Juice Splatter Stain on the Wooden Dojo Board
+            if (boardSplatters.length > 28) {
+                const oldest = boardSplatters.shift();
+                scene.remove(oldest.mesh);
+            }
+            const splatGeo = new THREE.CircleGeometry(0.9 + Math.random() * 0.9, 14);
+            const splatMat = new THREE.MeshBasicMaterial({
+                color: juiceColor,
+                transparent: true,
+                opacity: 0.52,
+                depthWrite: false
+            });
+            const splat = new THREE.Mesh(splatGeo, splatMat);
+            splat.position.set(pos.x, pos.y, -4.46 + boardSplatters.length * 0.001);
+            splat.rotation.z = Math.random() * Math.PI * 2;
+            scene.add(splat);
+            boardSplatters.push({ mesh: splat, life: 7.0 });
+        }
+
+        /**
+         * ============================================================================
+         * 6. BLADE TRAIL & RESPONSIVE SWIPE DETECTION (MOUSE + MULTI-TOUCH)
+         * ============================================================================
+         */
+        const trailCanvas = document.getElementById('trail-canvas');
+        const trailCtx = trailCanvas.getContext('2d');
+        let swipePoints = [];
+        let isPointerDown = false;
+        let comboCounter = 0;
+        let comboResetTimer = null;
+
+        function resizeCanvases() {
+            if (renderer && camera) {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            }
+            trailCanvas.width = window.innerWidth;
+            trailCanvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvases);
+
+        function addSwipePoint(clientX, clientY) {
+            const now = performance.now();
+            swipePoints.push({ x: clientX, y: clientY, time: now });
+            if (swipePoints.length > 18) swipePoints.shift();
+
+            if (swipePoints.length >= 2 && gameState.status === 'PLAYING') {
+                const p1 = swipePoints[swipePoints.length - 2];
+                const p2 = swipePoints[swipePoints.length - 1];
+                const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+                if (dist > 8) {
+                    sfx.playWhoosh();
+                    checkSliceCollisions(p1, p2);
+                }
+            }
+        }
+
+        function checkSliceCollisions(p1, p2) {
+            const swipeAngle = Math.atan2(-(p2.y - p1.y), p2.x - p1.x);
+
+            for (let i = activeFruits.length - 1; i >= 0; i--) {
+                const item = activeFruits[i];
+                // Project 3D position to 2D screen coordinates
+                const screenPos = item.mesh.position.clone().project(camera);
+                const sx = (screenPos.x * 0.5 + 0.5) * window.innerWidth;
+                const sy = (-screenPos.y * 0.5 + 0.5) * window.innerHeight;
+
+                // Approximate screen radius
+                const hitRadius = (item.radius / camera.position.z) * window.innerHeight * 0.95;
+
+                // Line-segment to circle intersection
+                const dist = distToSegment({ x: sx, y: sy }, p1, p2);
+                if (dist <= hitRadius) {
+                    if (item.isBomb) {
+                        // BOMB HIT -> Trigger Cinematic Explosion & Game Over
+                        triggerBombExplosion(item, i);
+                        return;
+                    } else {
+                        // FRUIT SLICED!
+                        activeFruits.splice(i, 1);
+                        sliceFruitObject(item, swipeAngle);
+
+                        comboCounter++;
+                        clearTimeout(comboResetTimer);
+                        comboResetTimer = setTimeout(() => { comboCounter = 0; }, 260);
+
+                        const pointsEarned = comboCounter >= 3 ? comboCounter : 1;
+                        gameState.score += pointsEarned;
+                        if (gameState.score > gameState.bestScore) {
+                            gameState.bestScore = gameState.score;
+                            localStorage.setItem('katana3d_best', gameState.bestScore);
+                        }
+                        updateHUD();
+
+                        // Impact feedback: Hit-stop micro-freeze & subtle camera shake
+                        gameState.hitStopTimer = 0.028;
+                        gameState.shakeIntensity = Math.min(0.18 + comboCounter * 0.04, 0.45);
+                        sfx.playSlice(comboCounter);
+
+                        if (comboCounter >= 3) {
+                            showComboPopup(sx, sy, `${comboCounter}x COMBO! +${comboCounter}`);
+                        }
+                    }
+                }
+            }
+        }
+
+        function distToSegment(p, v, w) {
+            const l2 = (v.x - w.x) ** 2 + (v.y - w.y) ** 2;
+            if (l2 === 0) return Math.hypot(p.x - v.x, p.y - v.y);
+            let t = ((p.x - v.x) * (w.x - v.x) + (p.y - v.y) * (w.y - v.y)) / l2;
+            t = Math.max(0, Math.min(1, t));
+            return Math.hypot(p.x - (v.x + t * (w.x - v.x)), p.y - (v.y + t * (w.y - v.y)));
+        }
+
+        function showComboPopup(x, y, text) {
+            const el = document.createElement('div');
+            el.className = 'combo-popup font-dojo font-black text-xl sm:text-3xl text-amber-300';
+            el.style.left = `${x}px`;
+            el.style.top = `${y}px`;
+            el.textContent = text;
+            document.body.appendChild(el);
+            setTimeout(() => el.remove(), 950);
+        }
+
+        // Pointer / Touch Listeners
+        window.addEventListener('pointerdown', (e) => {
+            isPointerDown = true;
+            swipePoints = [];
+            addSwipePoint(e.clientX, e.clientY);
+        });
+        window.addEventListener('pointermove', (e) => {
+            if (!isPointerDown) return;
+            addSwipePoint(e.clientX, e.clientY);
+        });
+        window.addEventListener('pointerup', () => {
+            isPointerDown = false;
+        });
+
+        function renderBladeTrail() {
+            trailCtx.clearRect(0, 0, trailCanvas.width, trailCanvas.height);
+            const now = performance.now();
+            swipePoints = swipePoints.filter(p => now - p.time < 150);
+
+            if (swipePoints.length < 2) return;
+
+            const knife = KNIVES.find(k => k.id === gameState.equippedKnife) || KNIVES[0];
+
+            trailCtx.lineCap = 'round';
+            trailCtx.lineJoin = 'round';
+
+            for (let i = 1; i < swipePoints.length; i++) {
+                const p1 = swipePoints[i - 1];
+                const p2 = swipePoints[i];
+                const ratio = i / swipePoints.length;
+
+                trailCtx.beginPath();
+                trailCtx.moveTo(p1.x, p1.y);
+                trailCtx.lineTo(p2.x, p2.y);
+                trailCtx.strokeStyle = knife.color;
+                trailCtx.lineWidth = ratio * 14;
+                trailCtx.shadowColor = knife.glow;
+                trailCtx.shadowBlur = 22;
+                trailCtx.stroke();
+            }
+            trailCtx.shadowBlur = 0;
+        }
+
+        /**
+         * ============================================================================
+         * 7. FULLSCREEN, ORIENTATION LOCK & GAME FLOW CONTROLS
+         * ============================================================================
+         */
+        async function enterFullscreenAndLockOrientation() {
+            try {
+                const elem = document.documentElement;
+                if (!document.fullscreenElement && elem.requestFullscreen) {
+                    await elem.requestFullscreen();
+                } else if (elem.webkitRequestFullscreen) {
+                    await elem.webkitRequestFullscreen();
+                }
+            } catch (e) {
+                console.log('Fullscreen request handled gracefully:', e.message);
+            }
+
+            try {
+                if (screen.orientation && screen.orientation.lock) {
+                    await screen.orientation.lock(gameState.preferredOrientation);
+                }
+            } catch (e) {
+                // Desktop browsers ignore screen.orientation.lock; mobile PWAs/fullscreen honor it
+            }
+        }
+
+        function togglePreferredOrientation() {
+            gameState.preferredOrientation = gameState.preferredOrientation === 'landscape' ? 'portrait' : 'landscape';
+            const label = gameState.preferredOrientation === 'landscape' ? 'Landscape' : 'Portrait';
+            document.getElementById('menu-orient-label').textContent = label;
+            document.getElementById('orient-icon').textContent = gameState.preferredOrientation === 'landscape' ? '📱 Land' : '📱 Port';
+            showToast(`Orientation Mode set to ${label}`);
+            if (gameState.status === 'PLAYING') {
+                enterFullscreenAndLockOrientation();
+            }
+        }
+
+        function clearAllActiveObjects(clearSplatters = true) {
+            activeFruits.forEach(f => scene.remove(f.mesh));
+            activeFruits = [];
+            slicedHalves.forEach(h => scene.remove(h.mesh));
+            slicedHalves = [];
+            juiceParticles.forEach(p => scene.remove(p.mesh));
+            juiceParticles = [];
+            if (clearSplatters) {
+                boardSplatters.forEach(s => scene.remove(s.mesh));
+                boardSplatters = [];
+            }
+        }
+
+        function startNewGame() {
+            sfx.init();
+            enterFullscreenAndLockOrientation();
+
+            clearAllActiveObjects(true);
+            gameState.status = 'PLAYING';
+            gameState.score = 0;
+            gameState.lives = 3;
+            gameState.deathCountInRun = 0;
+            gameState.reviveAdsWatched = 0;
+            gameState.slowMoFactor = 1.0;
+            gameState.difficulty = 1.0;
+            gameState.spawnTimer = 0.4;
+
+            document.getElementById('main-menu').classList.add('hidden');
+            document.getElementById('gameover-modal').classList.add('hidden');
+            document.getElementById('gameover-modal').classList.remove('flex');
+            document.getElementById('hud').classList.remove('hidden');
+
+            updateHUD();
+        }
+
+        function returnToMenu() {
+            clearAllActiveObjects(true);
+            gameState.status = 'MENU';
+            document.getElementById('gameover-modal').classList.add('hidden');
+            document.getElementById('gameover-modal').classList.remove('flex');
+            document.getElementById('hud').classList.add('hidden');
+            document.getElementById('main-menu').classList.remove('hidden');
+        }
+
+        function triggerBombExplosion(bombItem, index) {
+            activeFruits.splice(index, 1);
+            scene.remove(bombItem.mesh);
+
+            sfx.playExplosion();
+            gameState.shakeIntensity = 0.95;
+
+            // Cinematic white flash
+            const flash = document.getElementById('screen-flash');
+            flash.style.opacity = '0.9';
+            setTimeout(() => { flash.style.opacity = '0'; }, 120);
+
+            triggerGameOver('Bomb Detonated!');
+        }
+
+        function triggerGameOver(reasonText) {
+            if (gameState.status === 'GAMEOVER') return;
+            gameState.status = 'GAMEOVER';
+            gameState.deathCountInRun++;
+
+            // Progressive Revive Requirement:
+            // 1st death in run => 1 Ad required
+            // 2nd+ death in run => 2 Ads required
+            gameState.reviveAdsRequired = gameState.deathCountInRun === 1 ? 1 : 2;
+            gameState.reviveAdsWatched = 0;
+
+            document.getElementById('gameover-reason').textContent = reasonText;
+            document.getElementById('go-score').textContent = gameState.score;
+            document.getElementById('go-best').textContent = gameState.bestScore;
+
+            updateReviveUI();
+
+            const modal = document.getElementById('gameover-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function updateReviveUI() {
+            const req = gameState.reviveAdsRequired;
+            const watched = gameState.reviveAdsWatched;
+            const desc = document.getElementById('revive-desc');
+            const btnText = document.getElementById('revive-btn-text');
+
+            if (req === 1) {
+                desc.textContent = '1st Chance: Watch 1 Rewarded Ad to continue from your exact score & moment!';
+                btnText.textContent = 'Revive (Watch 1 Ad)';
+            } else {
+                desc.textContent = `2nd+ Chance: Watch 2 Rewarded Ads to revive right where you fell (${watched}/${req} watched)`;
+                btnText.textContent = `Revive (${watched}/${req} Ads Watched)`;
+            }
+        }
+
+        function resumeGameFromExactSpot() {
+            // Clear any remaining bombs so player doesn't instantly die upon resuming,
+            // while preserving score, board splatters, and exact moment!
+            for (let i = activeFruits.length - 1; i >= 0; i--) {
+                if (activeFruits[i].isBomb) {
+                    scene.remove(activeFruits[i].mesh);
+                    activeFruits.splice(i, 1);
+                }
+            }
+
+            gameState.lives = 3;
+            gameState.status = 'PLAYING';
+            gameState.spawnTimer = 0.8; // Brief 0.8s grace period before next wave
+
+            document.getElementById('gameover-modal').classList.add('hidden');
+            document.getElementById('gameover-modal').classList.remove('flex');
+            updateHUD();
+            showToast('⚔️ Revived! Continuing from exact spot!');
+        }
+
+        /**
+         * ============================================================================
+         * 8. REWARDED AD SYSTEM (REVIVE + UNLOCK KNIVES & BOARDS)
+         * ============================================================================
+         */
+        let pendingAdReward = null; // { type: 'revive' | 'knife' | 'board', itemId?: string }
+        let adCountdownInterval = null;
+
+        function handleReviveAdClick() {
+            startRewardedAd({ type: 'revive' });
+        }
+
+        function startRewardedAd(rewardPayload) {
+            pendingAdReward = rewardPayload;
+            const adModal = document.getElementById('ad-modal');
+            const timerBadge = document.getElementById('ad-timer-badge');
+            const progressBar = document.getElementById('ad-progress-bar');
+            const claimBtn = document.getElementById('btn-claim-reward');
+
+            adModal.classList.remove('hidden');
+            adModal.classList.add('flex');
+
+            let secondsLeft = 4;
+            progressBar.style.width = '0%';
+            timerBadge.textContent = `Reward in ${secondsLeft}s`;
+            claimBtn.disabled = true;
+            claimBtn.className = 'w-full py-3 rounded-xl font-extrabold text-sm bg-stone-800 text-stone-500 cursor-not-allowed transition';
+            claimBtn.textContent = 'Please wait for reward...';
+
+            clearInterval(adCountdownInterval);
+            adCountdownInterval = setInterval(() => {
+                secondsLeft--;
+                const pct = ((4 - secondsLeft) / 4) * 100;
+                progressBar.style.width = `${pct}%`;
+
+                if (secondsLeft > 0) {
+                    timerBadge.textContent = `Reward in ${secondsLeft}s`;
+                } else {
+                    clearInterval(adCountdownInterval);
+                    timerBadge.textContent = '✅ Reward Ready!';
+                    claimBtn.disabled = false;
+                    claimBtn.className = 'btn-emerald w-full py-3 rounded-xl font-extrabold text-sm text-white cursor-pointer';
+                    claimBtn.textContent = '🎁 Claim Reward & Continue';
+                }
+            }, 1000);
+        }
+
+        function completeRewardedAd() {
+            const adModal = document.getElementById('ad-modal');
+            adModal.classList.add('hidden');
+            adModal.classList.remove('flex');
+            sfx.playUnlock();
+
+            if (!pendingAdReward) return;
+
+            if (pendingAdReward.type === 'revive') {
+                gameState.reviveAdsWatched++;
+                if (gameState.reviveAdsWatched >= gameState.reviveAdsRequired) {
+                    resumeGameFromExactSpot();
+                } else {
+                    updateReviveUI();
+                    showToast(`1/2 Ads Watched! Watch 1 more ad to revive.`);
+                }
+            } else if (pendingAdReward.type === 'knife') {
+                const knife = KNIVES.find(k => k.id === pendingAdReward.itemId);
+                if (knife) {
+                    knife.unlocked = true;
+                    gameState.equippedKnife = knife.id;
+                    saveUnlocks();
+                    updateEquippedLabels();
+                    renderShopItems('knives');
+                    showToast(`🗡️ Unlocked & Equipped: ${knife.name}!`);
+                }
+            } else if (pendingAdReward.type === 'board') {
+                const board = BOARDS.find(b => b.id === pendingAdReward.itemId);
+                if (board) {
+                    board.unlocked = true;
+                    gameState.equippedBoard = board.id;
+                    saveUnlocks();
+                    applyEquippedBoard();
+                    renderShopItems('boards');
+                    showToast(`🏯 Unlocked & Equipped: ${board.name}!`);
+                }
+            }
+            pendingAdReward = null;
+        }
+
+        /**
+         * ============================================================================
+         * 9. ARMORY & DOJO SHOP UI MANAGEMENT
+         * ============================================================================
+         */
+        let currentShopTab = 'knives';
+
+        function openShopModal(tab) {
+            currentShopTab = tab;
+            const modal = document.getElementById('shop-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            switchShopTab(tab);
+        }
+
+        function closeShopModal() {
+            const modal = document.getElementById('shop-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function switchShopTab(tab) {
+            currentShopTab = tab;
+            const btnK = document.getElementById('tab-knives');
+            const btnB = document.getElementById('tab-boards');
+            if (tab === 'knives') {
+                btnK.className = 'px-4 py-2 rounded-xl text-sm font-bold bg-amber-500 text-stone-950 transition';
+                btnB.className = 'px-4 py-2 rounded-xl text-sm font-bold bg-white/10 text-stone-300 hover:bg-white/20 transition';
+            } else {
+                btnB.className = 'px-4 py-2 rounded-xl text-sm font-bold bg-emerald-500 text-stone-950 transition';
+                btnK.className = 'px-4 py-2 rounded-xl text-sm font-bold bg-white/10 text-stone-300 hover:bg-white/20 transition';
+            }
+            renderShopItems(tab);
+        }
+
+        function renderShopItems(tab) {
+            const grid = document.getElementById('shop-items-grid');
+            grid.innerHTML = '';
+
+            const items = tab === 'knives' ? KNIVES : BOARDS;
+            const equippedId = tab === 'knives' ? gameState.equippedKnife : gameState.equippedBoard;
+
+            items.forEach(item => {
+                const isEquipped = item.id === equippedId;
+                const card = document.createElement('div');
+                card.className = `rounded-2xl p-4 border transition flex flex-col justify-between ${
+                    isEquipped ? 'bg-amber-500/15 border-amber-400' : 'bg-white/5 border-white/10'
+                }`;
+
+                let actionBtnHtml = '';
+                if (isEquipped) {
+                    actionBtnHtml = `<button disabled class="w-full py-2.5 rounded-xl bg-amber-500/30 text-amber-300 text-xs font-extrabold uppercase tracking-wider">✓ Equipped</button>`;
+                } else if (item.unlocked) {
+                    actionBtnHtml = `<button onclick="equipItem('${tab}', '${item.id}')" class="w-full py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold uppercase tracking-wider transition">Equip</button>`;
+                } else {
+                    actionBtnHtml = `<button onclick="startRewardedAd({ type: '${tab === 'knives' ? 'knife' : 'board'}', itemId: '${item.id}' })" class="btn-gold w-full py-2.5 rounded-xl text-stone-950 text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-1.5"><span>🎬</span> Watch Ad to Unlock</button>`;
+                }
+
+                card.innerHTML = `
+                    <div class="flex items-start gap-3 mb-4">
+                        <div class="w-12 h-12 rounded-xl bg-black/40 border border-white/10 flex items-center justify-center text-2xl shrink-0">
+                            ${item.icon}
+                        </div>
+                        <div>
+                            <div class="font-extrabold text-sm text-white">${item.name}</div>
+                            <div class="text-xs text-stone-400 mt-0.5 leading-snug">${item.desc}</div>
+                        </div>
+                    </div>
+                    ${actionBtnHtml}
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        function equipItem(tab, id) {
+            if (tab === 'knives') {
+                gameState.equippedKnife = id;
+            } else {
+                gameState.equippedBoard = id;
+                applyEquippedBoard();
+            }
+            saveUnlocks();
+            updateEquippedLabels();
+            renderShopItems(tab);
+        }
+
+        function updateEquippedLabels() {
+            const k = KNIVES.find(x => x.id === gameState.equippedKnife) || KNIVES[0];
+            const b = BOARDS.find(x => x.id === gameState.equippedBoard) || BOARDS[0];
+            document.getElementById('equipped-knife-name').textContent = k.name;
+            document.getElementById('equipped-board-name').textContent = b.name;
+        }
+
+        function updateHUD() {
+            document.getElementById('hud-score').textContent = gameState.score;
+            document.getElementById('hud-best').textContent = gameState.bestScore;
+
+            const lifeIcons = document.querySelectorAll('#hud-lives .life-icon');
+            lifeIcons.forEach((icon, idx) => {
+                if (idx < gameState.lives) {
+                    icon.textContent = '🍉';
+                    icon.style.opacity = '1';
+                    icon.style.filter = 'none';
+                } else {
+                    icon.textContent = '❌';
+                    icon.style.opacity = '0.5';
+                }
+            });
+        }
+
+        function toggleMute() {
+            gameState.muted = !gameState.muted;
+            const icon = gameState.muted ? '🔇' : '🔊';
+            document.getElementById('mute-icon').textContent = icon;
+            document.getElementById('menu-mute-icon').textContent = icon;
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.style.opacity = '1';
+            clearTimeout(toast._t);
+            toast._t = setTimeout(() => { toast.style.opacity = '0'; }, 2400);
+        }
+
+        /**
+         * ============================================================================
+         * 10. MAIN 60 FPS PHYSICS & RENDER LOOP
+         * ============================================================================
+         */
+        let lastTime = performance.now();
+
+        function animate(now) {
+            requestAnimationFrame(animate);
+
+            let dt = Math.min((now - lastTime) / 1000, 0.05);
+            lastTime = now;
+
+            // Hit-stop micro-freeze on impactful slice
+            if (gameState.hitStopTimer > 0) {
+                gameState.hitStopTimer -= dt;
+                renderBladeTrail();
+                renderer.render(scene, camera);
+                return;
+            }
+
+            // Camera Shake decay
+            if (gameState.shakeIntensity > 0) {
+                camera.position.x = (Math.random() - 0.5) * gameState.shakeIntensity;
+                camera.position.y = 0.5 + (Math.random() - 0.5) * gameState.shakeIntensity;
+                gameState.shakeIntensity = Math.max(0, gameState.shakeIntensity - dt * 2.8);
+            } else {
+                camera.position.x = 0;
+                camera.position.y = 0.5;
+            }
+
+            // Ambient dust drift
+            if (dustParticles) {
+                dustParticles.rotation.y += dt * 0.04;
+            }
+
+            const gravity = -15.5;
+
+            if (gameState.status === 'PLAYING') {
+                // Progressive wave spawner
+                gameState.difficulty = 1 + Math.min(gameState.score * 0.015, 1.4);
+                gameState.spawnTimer -= dt * gameState.difficulty;
+                if (gameState.spawnTimer <= 0) {
+                    const waveSize = Math.min(1 + Math.floor(Math.random() * (1 + gameState.difficulty * 1.4)), 5);
+                    for (let w = 0; w < waveSize; w++) {
+                        setTimeout(() => { if (gameState.status === 'PLAYING') spawnEntity(); }, w * 140);
+                    }
+                    gameState.spawnTimer = 1.75;
+                }
+
+                // Update active fruits & bombs
+                const vFOV = THREE.MathUtils.degToRad(camera.fov);
+                const bottomBound = -(Math.tan(vFOV / 2) * camera.position.z) - 2.2;
+
+                for (let i = activeFruits.length - 1; i >= 0; i--) {
+                    const item = activeFruits[i];
+                    item.vy += gravity * dt;
+                    item.mesh.position.x += item.vx * dt;
+                    item.mesh.position.y += item.vy * dt;
+                    item.mesh.position.z += item.vz * dt;
+
+                    item.mesh.rotation.x += item.rx * dt;
+                    item.mesh.rotation.y += item.ry * dt;
+                    item.mesh.rotation.z += item.rz * dt;
+
+                    if (item.isBomb && item.spark) {
+                        item.spark.scale.setScalar(0.8 + Math.sin(now * 0.03) * 0.4);
+                    }
+
+                    if (item.mesh.position.y > bottomBound + 2.5) {
+                        item.hasEnteredScreen = true;
+                    }
+
+                    // Missed fruit check
+                    if (item.hasEnteredScreen && item.mesh.position.y < bottomBound) {
+                        scene.remove(item.mesh);
+                        activeFruits.splice(i, 1);
+
+                        if (!item.isBomb) {
+                            gameState.lives--;
+                            updateHUD();
+                            if (gameState.lives <= 0) {
+                                triggerGameOver('Missed 3 Fruits!');
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Update sliced 3D fruit halves
+            for (let i = slicedHalves.length - 1; i >= 0; i--) {
+                const h = slicedHalves[i];
+                h.vy += gravity * dt;
+                h.mesh.position.x += h.vx * dt;
+                h.mesh.position.y += h.vy * dt;
+                h.mesh.position.z += h.vz * dt;
+                h.mesh.rotation.x += h.rx * dt;
+                h.mesh.rotation.y += h.ry * dt;
+                h.life -= dt;
+                if (h.life <= 0) {
+                    scene.remove(h.mesh);
+                    slicedHalves.splice(i, 1);
+                }
+            }
+
+            // Update 3D juice splash droplets
+            for (let i = juiceParticles.length - 1; i >= 0; i--) {
+                const p = juiceParticles[i];
+                p.vy += gravity * 0.8 * dt;
+                p.mesh.position.x += p.vx * dt;
+                p.mesh.position.y += p.vy * dt;
+                p.mesh.position.z += p.vz * dt;
+                p.life -= dt;
+                p.mesh.scale.setScalar(Math.max(0.01, p.life));
+                if (p.life <= 0) {
+                    scene.remove(p.mesh);
+                    juiceParticles.splice(i, 1);
+                }
+            }
+
+            // Slowly fade & drip juice splatters on wooden board
+            for (let i = boardSplatters.length - 1; i >= 0; i--) {
+                const s = boardSplatters[i];
+                s.life -= dt;
+                s.mesh.position.y -= dt * 0.04; // Subtle gravity drip
+                s.mesh.material.opacity = Math.min(0.52, s.life * 0.12);
+                if (s.life <= 0) {
+                    scene.remove(s.mesh);
+                    boardSplatters.splice(i, 1);
+                }
+            }
+
+            renderBladeTrail();
+            renderer.render(scene, camera);
+        }
+
+        // Boot Engine on Window Load
+        window.onload = function () {
+            initThreeJS();
+            resizeCanvases();
+            updateEquippedLabels();
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>
