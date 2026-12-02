@@ -17,6 +17,15 @@
             -webkit-user-select: none;
             touch-action: none;
         }
+        /* Allow smooth vertical touch scrolling anywhere inside Shop / Themes & Knives */
+        #shop-items-grid,
+        #shop-items-grid * {
+            touch-action: pan-y !important;
+        }
+        #shop-items-grid {
+            -webkit-overflow-scrolling: touch;
+            overscroll-behavior: contain;
+        }
         body, html {
             margin: 0;
             padding: 0;
@@ -94,6 +103,55 @@
             }
             #main-menu .armory-sub {
                 display: none;
+            }
+            /* Landscape Game Over Box: Wide 2-column fit so zero scrolling is needed */
+            #gameover-modal .go-card {
+                max-width: 680px;
+                padding: 14px 20px;
+                display: grid;
+                grid-template-columns: 1fr 1.15fr;
+                gap: 14px;
+                align-items: center;
+                text-align: left;
+                overflow: hidden;
+            }
+            #gameover-modal .go-left {
+                display: flex;
+                flex-direction: column;
+                justify-content: center;
+            }
+            #gameover-modal .go-icon {
+                font-size: 1.75rem;
+                margin-bottom: 2px;
+            }
+            #gameover-modal h2 {
+                font-size: 1.65rem;
+                line-height: 1.1;
+            }
+            #gameover-modal #gameover-reason {
+                margin-bottom: 8px;
+            }
+            #gameover-modal .go-scores {
+                margin-bottom: 0;
+                padding: 8px 12px;
+            }
+            #gameover-modal .go-right {
+                display: flex;
+                flex-direction: column;
+                justify-content: center;
+            }
+            #gameover-modal .go-revive-box {
+                padding: 10px 12px;
+                margin-bottom: 8px;
+            }
+            #gameover-modal #revive-desc {
+                margin-bottom: 8px;
+                font-size: 11px;
+                line-height: 1.3;
+            }
+            #gameover-modal #btn-revive {
+                padding-top: 8px;
+                padding-bottom: 8px;
             }
         }
         .btn-gold {
@@ -320,43 +378,47 @@
 
     <!-- GAME OVER & PROGRESSIVE REVIVE MODAL -->
     <div id="gameover-modal" class="fixed inset-0 z-40 hidden flex-col items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-md">
-        <div class="glass-panel rounded-3xl w-full max-w-md p-4 sm:p-7 text-center border border-red-500/30 max-h-[94dvh] overflow-y-auto">
-            <div class="text-3xl sm:text-5xl mb-1">💥</div>
-            <h2 class="font-dojo text-2xl sm:text-4xl font-black text-red-400 tracking-wide mb-0.5">GAME OVER</h2>
-            <p id="gameover-reason" class="text-[11px] uppercase tracking-widest text-stone-400 font-bold mb-3">Bomb Detonated!</p>
+        <div class="go-card glass-panel rounded-3xl w-full max-w-md p-4 sm:p-7 text-center border border-red-500/30">
+            <div class="go-left">
+                <div class="go-icon text-3xl sm:text-5xl mb-1">💥</div>
+                <h2 class="font-dojo text-2xl sm:text-4xl font-black text-red-400 tracking-wide mb-0.5">GAME OVER</h2>
+                <p id="gameover-reason" class="text-[11px] uppercase tracking-widest text-stone-400 font-bold mb-3">Bomb Detonated!</p>
 
-            <!-- Score Summary -->
-            <div class="grid grid-cols-2 gap-3 bg-black/40 rounded-2xl p-3 mb-4 border border-white/10">
-                <div>
-                    <div class="text-[10px] uppercase tracking-wider text-stone-400">Final Score</div>
-                    <div id="go-score" class="text-xl sm:text-3xl font-black text-white">0</div>
-                </div>
-                <div>
-                    <div class="text-[10px] uppercase tracking-wider text-amber-400">Best Score</div>
-                    <div id="go-best" class="text-xl sm:text-3xl font-black text-amber-300">0</div>
+                <!-- Score Summary -->
+                <div class="go-scores grid grid-cols-2 gap-3 bg-black/40 rounded-2xl p-3 mb-4 border border-white/10">
+                    <div>
+                        <div class="text-[10px] uppercase tracking-wider text-stone-400">Final Score</div>
+                        <div id="go-score" class="text-xl sm:text-3xl font-black text-white">0</div>
+                    </div>
+                    <div>
+                        <div class="text-[10px] uppercase tracking-wider text-amber-400">Best Score</div>
+                        <div id="go-best" class="text-xl sm:text-3xl font-black text-amber-300">0</div>
+                    </div>
                 </div>
             </div>
 
-            <!-- Progressive Revive Section -->
-            <div class="bg-amber-500/10 border border-amber-400/30 rounded-2xl p-3 mb-3.5">
-                <div class="text-xs font-bold text-amber-300 uppercase tracking-wider mb-1">Continue From Exact Spot</div>
-                <p id="revive-desc" class="text-xs text-stone-300 mb-2.5">
-                    Watch 1 Rewarded Ad to revive right where you fell!
-                </p>
-                <button id="btn-revive" onclick="handleReviveAdClick()" class="btn-emerald w-full py-2.5 sm:py-3 rounded-xl font-extrabold text-sm sm:text-base text-white flex items-center justify-center gap-2 cursor-pointer">
-                    <span>🎬</span>
-                    <span id="revive-btn-text">Revive (Watch 1 Ad)</span>
-                </button>
-            </div>
+            <div class="go-right">
+                <!-- Progressive Revive Section -->
+                <div class="go-revive-box bg-amber-500/10 border border-amber-400/30 rounded-2xl p-3 mb-3.5">
+                    <div class="text-xs font-bold text-amber-300 uppercase tracking-wider mb-1">Continue From Exact Spot</div>
+                    <p id="revive-desc" class="text-xs text-stone-300 mb-2.5">
+                        Watch 1 Rewarded Ad to revive right where you fell!
+                    </p>
+                    <button id="btn-revive" onclick="handleReviveAdClick()" class="btn-emerald w-full py-2.5 sm:py-3 rounded-xl font-extrabold text-sm sm:text-base text-white flex items-center justify-center gap-2 cursor-pointer">
+                        <span>🎬</span>
+                        <span id="revive-btn-text">Revive (Watch 1 Ad)</span>
+                    </button>
+                </div>
 
-            <!-- Restart / Home -->
-            <div class="grid grid-cols-2 gap-3">
-                <button onclick="startNewGame()" class="py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs sm:text-sm font-bold text-white transition cursor-pointer">
-                    🔄 Restart
-                </button>
-                <button onclick="returnToMenu()" class="py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs sm:text-sm font-bold text-stone-300 transition cursor-pointer">
-                    🏯 Main Menu
-                </button>
+                <!-- Restart / Home -->
+                <div class="grid grid-cols-2 gap-3">
+                    <button onclick="startNewGame()" class="py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs sm:text-sm font-bold text-white transition cursor-pointer">
+                        🔄 Restart
+                    </button>
+                    <button onclick="returnToMenu()" class="py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs sm:text-sm font-bold text-stone-300 transition cursor-pointer">
+                        🏯 Main Menu
+                    </button>
+                </div>
             </div>
         </div>
     </div>
